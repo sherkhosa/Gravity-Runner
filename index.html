@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Zero-G Runner</title>
+    <style>
+        :root {
+            --neon-blue: #00f3ff;
+            --neon-red: #ff0055;
+            --neon-green: #0aff00;
+            --dark-bg: #050b14;
+            --panel-bg: #0a1525;
+            --corridor-wall: #2a2e38; /* Darker gray for walls */
+            --corridor-detail: #3f4552; /* Slightly lighter for panels */
+            --corridor-accent: #0f1a2e; /* Darker accent */
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: var(--dark-bg);
+            font-family: 'Courier New', Courier, monospace;
+            color: var(--neon-blue);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            touch-action: none; /* Prevent mobile scrolling */
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            height: 100%;
+            max-height: 500px;
+            background: var(--dark-bg);
+            border: 2px solid var(--panel-bg);
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.1);
+            display: flex;
+            flex-direction: row;
+        }
+
+        /* Canvas Area */
+        #canvas-wrapper {
+            flex-grow: 1;
+            position: relative;
+            overflow: hidden;
+            background: var(--corridor-wall); 
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            padding: 20px;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .hud-text {
+            text-shadow: 0 0 5px var(--neon-blue);
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        #score-display {
+            font-size: 24px;
+        }
+
+        #gravity-readout {
+            color: var(--neon-green);
+        }
+
+        /* Gravity Control Panel */
+        #control-panel {
+            width: 80px;
+            background: var(--panel-bg);
+            border-left: 2px solid #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 0;
+            position: relative;
+            z-index: 10;
+        }
+
+        .control-label {
+            writing-mode: vertical-rl;
+            text-orientation: mixed;
+            color: #555;
+            font-size: 12px;
+            margin-bottom: 10px;
+            letter-spacing: 2px;
+        }
+
+        /* Custom Range Slider */
+        input[type=range][orient=vertical] {
+            writing-mode: bt-lr; /* IE */
+            -webkit-appearance: slider-vertical; /* WebKit */
+            width: 40px;
+            height: 80%;
+            padding: 0 5px;
+            outline: none;
+            background: transparent;
+        }
+
+        /* Customizing the slider for non-vertical-supported browsers via transform if needed, 
+           but modern browsers support standard styling well enough for this demo. 
+           We will use a wrapper to force visuals. */
+        
+        .slider-wrapper {
+            height: 80%;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            position: relative;
+        }
+
+        /* Custom slider styling for cross-browser consistency */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 300px; /* Height when rotated */
+            height: 10px;
+            background: #222;
+            border-radius: 5px;
+            outline: none;
+            border: 1px solid #444;
+            transform: rotate(-90deg);
+            transform-origin: center;
+            position: absolute;
+            top: 50%;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 25px;
+            height: 40px;
+            background: var(--neon-blue);
+            cursor: pointer;
+            border: 2px solid #fff;
+            border-radius: 4px;
+            box-shadow: 0 0 10px var(--neon-blue);
+        }
+
+        input[type=range]::-moz-range-thumb {
+            width: 25px;
+            height: 40px;
+            background: var(--neon-blue);
+            cursor: pointer;
+            border: 2px solid #fff;
+            border-radius: 4px;
+            box-shadow: 0 0 10px var(--neon-blue);
+        }
+
+        /* Menus */
+        #start-screen, #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            pointer-events: auto;
+            text-align: center;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        h1 {
+            font-size: 40px;
+            margin: 0 0 20px 0;
+            text-transform: uppercase;
+            letter-spacing: 5px;
+            color: #fff;
+            text-shadow: 0 0 10px var(--neon-blue);
+        }
+
+        button {
+            background: transparent;
+            color: var(--neon-blue);
+            border: 2px solid var(--neon-blue);
+            padding: 15px 40px;
+            font-size: 20px;
+            font-family: inherit;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all 0.3s;
+        }
+
+        button:hover {
+            background: var(--neon-blue);
+            color: #000;
+            box-shadow: 0 0 20px var(--neon-blue);
+        }
+
+        .tutorial {
+            color: #aaa;
+            margin-bottom: 30px;
+            font-size: 14px;
+            max-width: 400px;
+            line-height: 1.5;
+        }
+
+        /* Scanlines */
+        .scanlines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.2) 50%, rgba(0,0,0,0.2));
+            background-size: 100% 4px;
+            pointer-events: none;
+            z-index: 5;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="canvas-wrapper">
+            <canvas id="gameCanvas"></canvas>
+            <div class="scanlines"></div>
+            
+            <div id="ui-layer">
+                <div id="score-display">DIST: 0m</div>
+                <div id="gravity-readout">G-FORCE: 1.0G</div>
+            </div>
+
+            <div id="start-screen">
+                <h1>Gravity Runner</h1>
+                <div class="tutorial">
+                    CRITICAL ALERT: HULL BREACH.<br><br>
+                    Use the <strong>SLIDER</strong> on the right to control Artificial Gravity.<br>
+                    <strong>LOWER BAR</strong> = Heavy Gravity (Fall)<br>
+                    <strong>RAISE BAR</strong> = Low Gravity (Float)<br><br>
+                    Avoid the debris.
+                </div>
+                <button id="start-btn">INITIALIZE SYSTEM</button>
+            </div>
+
+            <div id="game-over-screen" class="hidden">
+                <h1 style="color: var(--neon-red); text-shadow: 0 0 10px var(--neon-red);">CRITICAL FAILURE</h1>
+                <p class="tutorial" id="final-score">Distance: 0m</p>
+                <button id="restart-btn" style="border-color: var(--neon-red); color: var(--neon-red);">REBOOT SYSTEM</button>
+            </div>
+        </div>
+
+        <div id="control-panel">
+            <span class="control-label" style="margin-top: auto;">HEAVY</span>
+            <div class="slider-wrapper">
+                <!-- Value 0 is bottom (Heavy), 100 is top (Float) --><input type="range" id="gravity-slider" min="0" max="100" value="50" step="0.1">
+            </div>
+            <span class="control-label" style="margin-bottom: auto;">FLOAT</span>
+        </div>
+    </div>
+
+<script>
+/**
+ * Gravity Runner
+ * A single file HTML5 game.
+ */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const slider = document.getElementById('gravity-slider');
+const scoreEl = document.getElementById('score-display');
+const gravityEl = document.getElementById('gravity-readout');
+const startScreen = document.getElementById('start-screen');
+const gameOverScreen = document.getElementById('game-over-screen');
+const startBtn = document.getElementById('start-btn');
+const restartBtn = document.getElementById('restart-btn');
+const finalScoreEl = document.getElementById('final-score');
+
+// Game State
+let animationId;
+let lastTime = 0;
+let isPlaying = false;
+let score = 0;
+let speed = 300; // pixels per second
+let distance = 0;
+
+// Physics Constants
+const GRAVITY_MAX = 2000; 
+const GRAVITY_MIN = -1000; 
+const TERMINAL_VELOCITY = 600; 
+const DRAG = 0.98; 
+let currentGravity = 500;
+
+// Game Objects
+const player = {
+    x: 50,
+    y: 200,
+    width: 30,  
+    height: 50, 
+    vy: 0,
+    grounded: false,
+    color: '#fff',
+    rotation: 0
+};
+
+let obstacles = [];
+let particles = [];
+
+// Resize Handling
+function resize() {
+    canvas.width = canvas.parentElement.clientWidth;
+    canvas.height = canvas.parentElement.clientHeight;
+    player.x = canvas.width * 0.15; // Player stays at 15% width
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Input Handling
+function getGravityFromSlider() {
+    const val = parseFloat(slider.value);
+    const percent = 1 - (val / 100); 
+    const g = GRAVITY_MIN + (percent * (GRAVITY_MAX - GRAVITY_MIN));
+    return g;
+}
+
+// --- Core Game Functions ---
+
+function initGame() {
+    score = 0;
+    distance = 0;
+    speed = 300;
+    obstacles = [];
+    particles = [];
+    
+    player.y = canvas.height / 2;
+    player.vy = 0;
+    player.rotation = 0;
+    
+    lastTime = performance.now();
+    isPlaying = true;
+    
+    startScreen.classList.add('hidden');
+    gameOverScreen.classList.add('hidden');
+    
+    slider.value = 50;
+    
+    requestAnimationFrame(gameLoop);
+}
+
+function gameOver() {
+    isPlaying = false;
+    gameOverScreen.classList.remove('hidden');
+    finalScoreEl.textContent = `Distance Survived: ${Math.floor(distance)}m`;
+    
+    createExplosion(player.x, player.y, 30, '#ff0055');
+    draw(); 
+}
+
+function spawnObstacle() {
+    const size = 30 + Math.random() * 50;
+    const type = Math.random() > 0.5 ? 'block' : 'beam';
+    
+    let obs = {
+        x: canvas.width + 50,
+        y: 0,
+        width: size,
+        height: size,
+        type: type,
+        rotation: 0,
+        rotSpeed: (Math.random() - 0.5) * 2
+    };
+
+    if (type === 'beam') {
+        obs.width = 25; // Slightly thicker
+        obs.height = 80 + Math.random() * 60; // Reduced max length to avoid massive ghost hitboxes
+    }
+
+    // UPDATED: Removed margin logic that prevented spawns at very top/bottom
+    // Now obstacles can spawn anywhere from y=0 to y=(canvas.height - height)
+    obs.y = Math.random() * (canvas.height - obs.height);
+
+    obstacles.push(obs);
+}
+
+// UPDATED: Advanced Collision Detection
+// Checks if the Player (approximated by multiple circles) intersects with a Rotated Rectangle
+function checkCollision(p, obs) {
+    // Define the player's physical body using multiple circles (Capsule approximation)
+    // Visuals: Head starts at -20 (r=12), Body goes down to +20.
+    // This ensures head and feet collisions are caught.
+    const playerHitboxes = [
+        { yOffset: -20, radius: 11 }, // Head
+        { yOffset: 0,   radius: 12 }, // Torso
+        { yOffset: 18,  radius: 11 }  // Feet
+    ];
+
+    // Obstacle math pre-calculation
+    const obsCenterX = obs.x + obs.width / 2;
+    const obsCenterY = obs.y + obs.height / 2;
+    const cos = Math.cos(-obs.rotation);
+    const sin = Math.sin(-obs.rotation);
+    const halfWidth = obs.width / 2;
+    const halfHeight = obs.height / 2;
+
+    // Check each part of the player body
+    for (let box of playerHitboxes) {
+        // Player circle center in world space
+        const pX = p.x;
+        const pY = p.y + box.yOffset;
+
+        // 1. Transform to Obstacle local space
+        const dx = pX - obsCenterX;
+        const dy = pY - obsCenterY;
+
+        // Rotate
+        const rx = dx * cos - dy * sin;
+        const ry = dx * sin + dy * cos;
+
+        // 2. Find closest point on rectangle
+        const closestX = Math.max(-halfWidth, Math.min(rx, halfWidth));
+        const closestY = Math.max(-halfHeight, Math.min(ry, halfHeight));
+
+        // 3. Distance check
+        const distanceX = rx - closestX;
+        const distanceY = ry - closestY;
+        const distanceSquared = (distanceX * distanceX) + (distanceY * distanceY);
+
+        if (distanceSquared < (box.radius * box.radius)) {
+            return true;
+        }
+    }
+    
+    return false;
+}
+
+function createExplosion(x, y, count, color) {
+    for(let i=0; i<count; i++) {
+        particles.push({
+            x: x,
+            y: y,
+            vx: (Math.random() - 0.5) * 300,
+            vy: (Math.random() - 0.5) * 300,
+            life: 1.0,
+            color: color
+        });
+    }
+}
+
+// --- Update & Draw ---
+
+function update(dt) {
+    currentGravity = getGravityFromSlider();
+    
+    player.vy += currentGravity * dt;
+    player.vy *= DRAG;
+
+    if (player.vy > TERMINAL_VELOCITY) player.vy = TERMINAL_VELOCITY;
+    if (player.vy < -TERMINAL_VELOCITY) player.vy = -TERMINAL_VELOCITY;
+
+    player.y += player.vy * dt;
+    
+    // Floor Collision
+    if (player.y + player.height/2 > canvas.height) {
+        player.y = canvas.height - player.height/2;
+        player.vy = 0;
+        player.grounded = true;
+        player.rotation = 0;
+    } 
+    // Ceiling Collision
+    else if (player.y - player.height/2 < 0) {
+        player.y = player.height/2;
+        player.vy = 0; 
+    } else {
+        player.grounded = false;
+        player.rotation = Math.min(Math.max(player.vy * 0.001, -0.5), 0.5);
+    }
+
+    distance += (speed * dt) / 10;
+    speed += dt * 5; 
+    
+    // UPDATED: Increased spawn rate (0.04) and scaling factor
+    if (Math.random() < 0.04 + (distance * 0.00005)) { 
+        // UPDATED: Reduced minimum gap between obstacles (150px)
+        if (obstacles.length === 0 || (canvas.width - obstacles[obstacles.length-1].x > 150)) {
+            spawnObstacle();
+        }
+    }
+
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+        let obs = obstacles[i];
+        obs.x -= speed * dt;
+        obs.rotation += obs.rotSpeed * dt;
+
+        // UPDATED: Use the new robust collision function
+        if (checkCollision(player, obs)) {
+            gameOver();
+            return;
+        }
+
+        if (obs.x + obs.width < -100) {
+            obstacles.splice(i, 1);
+        }
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt * 2; 
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    scoreEl.innerText = `DIST: ${Math.floor(distance)}m`;
+    
+    let gForce = (currentGravity / 1000).toFixed(1);
+    gravityEl.innerText = `G-FORCE: ${gForce}G`;
+    gravityEl.style.color = gForce > 1.5 ? 'red' : (gForce < 0 ? '#00f3ff' : '#0aff00');
+}
+
+function drawCorridor(ctx, canvasWidth, canvasHeight, scrollOffset) {
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--corridor-wall');
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--corridor-detail');
+    ctx.lineWidth = 2;
+
+    const panelHeight = 50;
+    const panelSpacing = 100;
+    const numPanels = Math.ceil(canvasWidth / panelSpacing) + 2; 
+
+    ctx.save();
+    ctx.translate(-scrollOffset % panelSpacing, 0); 
+
+    for (let i = 0; i < numPanels; i++) {
+        const x = i * panelSpacing;
+
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvasHeight);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, panelHeight);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x, canvasHeight - panelHeight);
+        ctx.lineTo(x, canvasHeight);
+        ctx.stroke();
+    }
+    
+    ctx.strokeStyle = var2rgb('--neon-blue');
+    ctx.lineWidth = 1;
+    ctx.shadowBlur = 5;
+    ctx.shadowColor = var2rgb('--neon-blue');
+
+    const neonOffset = 8;
+    for (let i = 0; i < numPanels; i++) {
+        const x = i * panelSpacing;
+        ctx.beginPath();
+        ctx.moveTo(x + neonOffset, neonOffset);
+        ctx.lineTo(x + panelSpacing - neonOffset, neonOffset);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x + neonOffset, canvasHeight - neonOffset);
+        ctx.lineTo(x + panelSpacing - neonOffset, canvasHeight - neonOffset);
+        ctx.stroke();
+    }
+    ctx.shadowBlur = 0; 
+
+    ctx.restore();
+}
+
+function var2rgb(variable) {
+    let color = getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
+    if (color.startsWith('#')) {
+        let r = parseInt(color.substring(1,3), 16);
+        let g = parseInt(color.substring(3,5), 16);
+        let b = parseInt(color.substring(5,7), 16);
+        return `rgb(${r}, ${g}, ${b})`;
+    }
+    return color; 
+}
+
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    drawCorridor(ctx, canvas.width, canvas.height, distance * 2); 
+
+    // Obstacles
+    ctx.fillStyle = '#888';
+    ctx.strokeStyle = '#555';
+    obstacles.forEach(obs => {
+        ctx.save();
+        ctx.translate(obs.x + obs.width/2, obs.y + obs.height/2);
+        ctx.rotate(obs.rotation);
+        
+        ctx.fillStyle = '#4a5d75';
+        ctx.strokeStyle = '#8aa0bd';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.rect(-obs.width/2, -obs.height/2, obs.width, obs.height);
+        ctx.fill();
+        ctx.stroke();
+        
+        ctx.fillStyle = '#000';
+        ctx.fillRect(-obs.width/4, -obs.height/4, obs.width/2, obs.height/2);
+        
+        ctx.restore();
+    });
+
+    // Particles (still used for explosion)
+    particles.forEach(p => {
+        ctx.save();
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        const r = p.isFire ? (Math.random() * 4 + 2) : 3;
+        ctx.arc(p.x, p.y, r, 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+    });
+
+    // Draw Player (Astronaut)
+    if (isPlaying || (!isPlaying && particles.length > 0)) { // Keep drawing if exploding
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.rotate(player.rotation);
+
+        // Body
+        ctx.fillStyle = '#eee';
+        ctx.fillRect(-10, -20, 20, 40);
+        
+        // Head/Helmet
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(0, -20, 12, 0, Math.PI*2);
+        ctx.fill();
+
+        // Visor
+        ctx.fillStyle = '#00f3ff'; // Neon visor
+        ctx.fillRect(2, -24, 8, 8);
+
+        // Limbs (Simple visual based on state)
+        ctx.strokeStyle = '#eee';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        if (player.grounded) {
+            // Running animation
+            const runCycle = (Date.now() / 100) % Math.PI;
+            ctx.moveTo(0, 15); ctx.lineTo(-10 + Math.cos(runCycle)*10, 30);
+            ctx.moveTo(0, 15); ctx.lineTo(10 - Math.cos(runCycle)*10, 30);
+        } else {
+            // Floating legs
+            ctx.moveTo(0, 15); ctx.lineTo(-5, 30);
+            ctx.moveTo(0, 15); ctx.lineTo(5, 32);
+        }
+        ctx.stroke();
+        
+        ctx.shadowBlur = 0;
+        ctx.restore();
+    }
+}
+
+function gameLoop(timestamp) {
+    if (!isPlaying) return;
+
+    let dt = (timestamp - lastTime) / 1000;
+    if (dt > 0.1) dt = 0.1; 
+    lastTime = timestamp;
+
+    update(dt);
+    draw();
+
+    if (isPlaying) {
+        requestAnimationFrame(gameLoop);
+    }
+}
+
+startBtn.addEventListener('click', initGame);
+restartBtn.addEventListener('click', initGame);
+
+</script>
+</body>
+</html>
